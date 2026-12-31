@@ -1,4 +1,124 @@
-# SystemVerilog/UVM 기반 RTL 검증 자동화 환경
+# SystemVerilog/UVM RTL Verification Automation Environment
+
+**English** | [한국어](#한국어)
+
+A general-purpose regression runner that executes SystemVerilog self-checking testbenches and UVM 1.2 testbenches
+in parallel across every **test × seed** combination and summarizes the results in an HTML report.
+It runs on Vivado xsim and Python.
+
+This repository contains the execution engine only. Connect your own RTL and testbench through a `project.yaml` file.
+
+- Compiles once, then runs all test × seed jobs in parallel
+- Judges each job from its log (PASS / FAIL / TIMEOUT / ERROR) and prints a command to reproduce failures
+- Merges functional coverage across seeds and highlights bins that were never hit
+- **Mutation testing**: injects bugs into a copy of the RTL to check that the tests really catch them
+
+## Structure
+
+```
+├─ run_regression.py     CLI
+├─ nightly.bat           Example nightly run for Windows (uses the date as the seed)
+└─ regress/
+   ├─ config.py          Loads project.yaml and validates paths
+   ├─ vivado.py          Runs xvlog / xelab / xsim in batch mode
+   ├─ runner.py          Parallel jobs, pass/fail judgment, mutation runs
+   ├─ mutate.py          Creates RTL copies with injected bugs (originals are never modified)
+   └─ report.py          HTML / Markdown / JSON reports
+```
+
+## Usage
+
+Requirements: Vivado 2019.2 or later (xsim), Python 3.10 or later
+
+```powershell
+pip install -r requirements.txt
+$env:VIVADO_BIN = "C:/Xilinx/Vivado/2022.1/bin"    # change to your install path
+
+python run_regression.py projects/my_dut/project.yaml --list               # list tests and mutations
+python run_regression.py projects/my_dut/project.yaml                      # run everything
+python run_regression.py projects/my_dut/project.yaml --quick              # skip tests tagged "long"
+python run_regression.py projects/my_dut/project.yaml --mutants            # also run mutation testing
+python run_regression.py projects/my_dut/project.yaml --tests smoke --seed 7    # reproduce a failure
+```
+
+- Results are saved to `out/<project>/<timestamp>/report.html`, with a log for each job.
+- Exit codes: 0 PASS, 1 FAIL, 2 configuration error, 3 compile failure. They can be used directly in CI or a task scheduler.
+- Console messages and reports are currently in Korean.
+
+## Connecting a project
+
+Prepare the following three items in `projects/<name>/`. Paths are absolute or relative to `project.yaml`.
+
+### 1. project.yaml
+
+```yaml
+name: my_dut
+uvm: true                        # UVM testbenches only; adds -L uvm to xvlog/xelab
+unit: transaction                # unit of comparison shown in the report
+
+rtl: [rtl/*.v]
+tb:  [tb/my_if.sv, tb/my_pkg.sv, tb/tb_top.sv]    # in compile order
+include_dirs: [tb]
+top: tb_top
+timescale: 1ns/1ps
+data_files: []                   # files read by $readmemh, etc.
+
+generator: stimulus.py
+tests:
+  - { name: smoke,  seeds: 3 }
+  - { name: stress, seeds: 10, tags: [long], timeout_s: 900 }
+
+pass_rule:
+  pass_regex: '^@@RESULT PASS'
+  fail_regex: ['^UVM_(ERROR|FATAL)\s+(?!:)', '@@RESULT FAIL', 'Fatal', '^ERROR']
+
+mutations:                       # optional; run with --mutants
+  - name: bug_name
+    file: rtl/my_dut.v
+    find: "original code (must appear exactly once in the file)"
+    replace: "code with the bug"
+    description: "what the bug does"
+```
+
+The mutation list can also be kept in a separate file with `mutations_from: <other yaml>`.
+
+### 2. stimulus.py
+
+`generate(test, seed, outdir, cfg)` returns the following dict.
+
+| Key | Description |
+|---|---|
+| `plusargs` | Plusargs passed to the simulator; include `UVM_TESTNAME` for UVM (required) |
+| `sim_opts` | Extra xsim options, e.g. `["--sv_seed 7"]` |
+| `checks` | Number of items compared |
+| `coverage` | `{bin name: hit count}` |
+| `description` | Description shown in the report |
+
+Optional functions: `coverage_bins()` (full bin list), `check()` (extra checks after simulation), `postprocess()` (result images)
+
+### 3. Testbench
+
+The runner reads these lines from the simulation log.
+
+| Output | Meaning |
+|---|---|
+| `@@RESULT PASS` / `@@RESULT FAIL` | Verdict (required) |
+| `@@SUMMARY checks=100 mismatch=0` | Summary shown in the report |
+| `@@COV <bin>=<hits>` | Functional coverage, merged across all seeds |
+| `@@CG <covergroup>=<percent>` | Covergroup coverage |
+
+## Implementation notes
+
+- **Parallel isolation**: the snapshot is copied into each job folder, so xsim runs never conflict over files.
+- **The `=` problem in Windows `.bat` files**: `xsim.bat` splits arguments such as `+FILE=C:/...` at `=`, so all options are passed through an `-f` option file.
+- **timescale**: fixed with `xelab --timescale`, so files without a timescale do not change results or break UVM elaboration.
+- **UVM verdict**: the regex matches only errors that were actually reported and ignores the final summary line `UVM_ERROR :    0`.
+- **Encoding**: mutated copies keep the original bytes, including non-UTF-8 comments.
+- A Linux code path exists, but the runner has only been tested on Windows.
+
+---
+
+## 한국어
 
 SystemVerilog 자가검사 테스트벤치와 UVM 1.2 테스트벤치를 **테스트 × seed** 조합으로 병렬 실행하고,
 결과를 HTML 리포트로 정리하는 범용 regression 러너입니다. Vivado xsim과 Python으로 동작합니다.
@@ -10,7 +130,7 @@ SystemVerilog 자가검사 테스트벤치와 UVM 1.2 테스트벤치를 **테�
 - functional coverage 합산, 한 번도 실행되지 않은 bin 표시
 - **버그 주입(mutation testing)**: RTL 복사본에 버그를 넣어 테스트가 실제로 잡아내는지 확인
 
-## 구성
+### 구성
 
 ```
 ├─ run_regression.py     CLI
@@ -23,7 +143,7 @@ SystemVerilog 자가검사 테스트벤치와 UVM 1.2 테스트벤치를 **테�
    └─ report.py          HTML / Markdown / JSON 리포트
 ```
 
-## 사용법
+### 사용법
 
 준비물: Vivado 2019.2 이상(xsim), Python 3.10 이상
 
@@ -41,11 +161,11 @@ python run_regression.py projects/my_dut/project.yaml --tests smoke --seed 7    
 - 결과는 `out/<project>/<시각>/report.html`에 저장되고, job마다 로그가 남습니다.
 - 종료 코드는 PASS 0, FAIL 1, 설정 오류 2, 컴파일 실패 3입니다. CI나 작업 스케줄러에 연결할 수 있습니다.
 
-## 프로젝트 연결하기
+### 프로젝트 연결하기
 
 `projects/<이름>/`에 아래 세 가지를 준비합니다. 경로는 `project.yaml` 기준 상대경로나 절대경로를 씁니다.
 
-### 1. project.yaml
+#### 1. project.yaml
 
 ```yaml
 name: my_dut
@@ -78,7 +198,7 @@ mutations:                       # 선택: --mutants로 실행
 
 버그 목록은 `mutations_from: <다른 yaml>`로 따로 둘 수도 있습니다.
 
-### 2. stimulus.py
+#### 2. stimulus.py
 
 `generate(test, seed, outdir, cfg)`가 다음 dict를 반환합니다.
 
@@ -92,7 +212,7 @@ mutations:                       # 선택: --mutants로 실행
 
 선택 함수: `coverage_bins()`(전체 bin 목록), `check()`(시뮬레이션 뒤 추가 검사), `postprocess()`(결과 이미지)
 
-### 3. 테스트벤치
+#### 3. 테스트벤치
 
 로그에 다음 줄을 출력하면 러너가 읽습니다.
 
@@ -103,7 +223,7 @@ mutations:                       # 선택: --mutants로 실행
 | `@@COV <bin>=<횟수>` | functional coverage. seed 전체를 합산 |
 | `@@CG <covergroup>=<퍼센트>` | covergroup 달성률 |
 
-## 구현 메모
+### 구현 메모
 
 - **병렬 격리**: snapshot을 job 폴더로 복사해 실행하므로 xsim끼리 파일이 충돌하지 않습니다.
 - **Windows `.bat`의 `=` 문제**: `xsim.bat`이 `+FILE=C:/...`의 `=`를 인자 구분자로 자르므로 모든 옵션을 `-f` 옵션 파일로 넘깁니다.
