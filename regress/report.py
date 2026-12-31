@@ -112,7 +112,7 @@ code,pre{font:12px/1.45 Consolas,monospace}pre{background:var(--bg);border:1px s
 .bar{height:8px;background:#eaeef2;border-radius:4px;overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:var(--ok)}
 .bins{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;font-size:12px}
 .bins div{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line)}.bins .miss{color:var(--bad);font-weight:600}
-.imgs{display:flex;gap:14px;flex-wrap:wrap}.imgs figure{margin:0}.imgs img{max-width:340px;border:1px solid var(--line);image-rendering:pixelated}
+.imgs{display:flex;gap:14px;flex-wrap:wrap}.imgs figure{margin:0}.imgs img{max-width:340px;border:1px solid var(--line)}
 .imgs figcaption{font-size:12px;color:var(--mut)}
 """
 

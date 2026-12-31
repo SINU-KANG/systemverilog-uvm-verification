@@ -56,7 +56,7 @@ class Project:
     jobs: int
     include_dirs: list[str] = field(default_factory=list)
     uvm: bool = False
-    unit: str = "항목"             # 리포트에 표시할 비교 단위 (pixel, cycle ...)
+    unit: str = "항목"             # 리포트에 표시할 비교 단위 (cycle, transaction ...)
 
 
 def _resolve(root: str, p: str) -> str:

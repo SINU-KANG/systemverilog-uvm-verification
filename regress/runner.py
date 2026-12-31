@@ -35,7 +35,7 @@ class JobResult:
     job_dir: str
     sim_s: float = 0.0
     gen_s: float = 0.0
-    checks: int = 0                # 비교한 항목 수 (pixel, 트랜잭션, cycle ...)
+    checks: int = 0                # 비교한 항목 수 (트랜잭션, cycle ...)
     summary: dict = field(default_factory=dict)
     fail_lines: list = field(default_factory=list)
     coverage: dict = field(default_factory=dict)
@@ -158,7 +158,7 @@ class Regression:
             with self._gen_lock:   # 생성기는 순수 Python(GIL) -> 직렬화해도 손해 없음
                 info = self.gen.generate(spec.name, seed, job_dir, self.prj.generator_cfg)
             res.gen_s = time.time() - t0
-            res.checks = info.get("checks", info.get("pixels", 0))
+            res.checks = info.get("checks", 0)
             res.coverage = info.get("coverage", {})
             res.description = info.get("description", "")
             plusargs = dict(info["plusargs"])
@@ -175,7 +175,7 @@ class Regression:
 
             # UVM 처럼 TB 가 자극을 만드는 경우: 비교 수 / coverage 는 로그에서
             if not res.checks:
-                res.checks = int(res.summary.get("checks", res.summary.get("pixels_out", 0)) or 0)
+                res.checks = int(res.summary.get("checks", 0) or 0)
             if not res.coverage:
                 res.coverage, res.covergroups = log_coverage(log_path)
 
