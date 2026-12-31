@@ -6,16 +6,44 @@ A general-purpose regression runner that executes SystemVerilog self-checking te
 in parallel across every **test × seed** combination and summarizes the results in an HTML report.
 It runs on Vivado xsim and Python.
 
-This repository contains the execution engine only. Connect your own RTL and testbench through a `project.yaml` file.
+Drop RTL into a folder and an AI agent builds and runs the UVM environment for you, or connect your own testbench
+through a `project.yaml` file. No sample RTL or testbench is included.
 
 - Compiles once, then runs all test × seed jobs in parallel
 - Judges each job from its log (PASS / FAIL / TIMEOUT / ERROR) and prints a command to reproduce failures
 - Merges functional coverage across seeds and highlights bins that were never hit
 - **Mutation testing**: injects bugs into a copy of the RTL to check that the tests really catch them
 
+## AI verification: drop RTL into a folder
+
+A folder watcher detects new RTL and calls an AI agent (Claude Code), which reads the design, writes a UVM environment,
+runs it, and leaves a report. No testbench is needed.
+
+```
+rtl_in/my_dut.v  →  watcher  →  AI agent  →  UVM environment + simulation  →  rtl_out/my_dut/<timestamp>/
+```
+
+1. Install [Claude Code](https://code.claude.com/docs) and sign in once with `claude auth login`.
+2. Run `start_watch.bat` (or `python watch_rtl.py`) and keep the window open.
+3. Put the RTL in `rtl_in/`: a single file as is, or a folder for a multi-file design.
+4. Optionally add a specification as `.md` or `.txt` (same name as the RTL file, or inside the folder). Recommended.
+5. Read the results in `rtl_out/<name>/<timestamp>/`: `REPORT.md` (findings, cause, suggested fix) and `report.html` (numbers).
+
+Good to know:
+
+- The agent never edits your RTL. It reports suspected bugs and leaves the result as FAIL.
+- Without a specification, expected behavior comes from RTL comments and the code itself. Items inferred only from code are
+  listed separately in the report and need your review. A PASS covers only what was checked.
+- Each design uses your Claude quota and can take from several minutes to an hour. Watching alone uses none.
+- `rtl_in/`, `rtl_out/`, `projects/` and `out/` are in `.gitignore`, so your RTL is not committed. The agent does send the RTL
+  to Claude for analysis, so check your confidentiality rules first.
+- Inside Claude Code you can also run `/verify-rtl <RTL path>` directly.
+
 ## Structure
 
 ```
+├─ watch_rtl.py          Folder watcher that calls the AI agent (start_watch.bat runs it)
+├─ .claude/skills/       Instructions the agent follows (/verify-rtl, in Korean)
 ├─ run_regression.py     CLI
 ├─ nightly.bat           Example nightly run for Windows (uses the date as the seed)
 └─ regress/
@@ -45,7 +73,7 @@ python run_regression.py projects/my_dut/project.yaml --tests smoke --seed 7    
 - Exit codes: 0 PASS, 1 FAIL, 2 configuration error, 3 compile failure. They can be used directly in CI or a task scheduler.
 - Console messages and reports are currently in Korean.
 
-## Connecting a project
+## Connecting your own testbench
 
 Prepare the following three items in `projects/<name>/`. Paths are absolute or relative to `project.yaml`.
 
@@ -123,16 +151,44 @@ The runner reads these lines from the simulation log.
 SystemVerilog 자가검사 테스트벤치와 UVM 1.2 테스트벤치를 **테스트 × seed** 조합으로 병렬 실행하고,
 결과를 HTML 리포트로 정리하는 범용 regression 러너입니다. Vivado xsim과 Python으로 동작합니다.
 
-이 저장소에는 실행 엔진만 있습니다. 검증할 RTL과 테스트벤치를 `project.yaml`에 적어 연결해서 씁니다.
+폴더에 RTL을 넣으면 AI가 UVM 환경을 만들어 돌려 주고, 직접 만든 테스트벤치를 `project.yaml`로 연결할 수도 있습니다.
+예제 RTL이나 테스트벤치는 들어 있지 않습니다.
 
 - 컴파일 1회 후 테스트 × seed job을 병렬 실행
 - 로그 기반 자동 판정(PASS / FAIL / TIMEOUT / ERROR)과 실패 재현 명령 표시
 - functional coverage 합산, 한 번도 실행되지 않은 bin 표시
 - **버그 주입(mutation testing)**: RTL 복사본에 버그를 넣어 테스트가 실제로 잡아내는지 확인
 
+### AI 검증: 폴더에 RTL 넣기
+
+폴더 감시 프로그램이 새 RTL을 인식하면 AI(Claude Code)를 불러 설계를 읽고, UVM 환경을 만들어 돌리고, 보고서를 남깁니다.
+테스트벤치를 준비하지 않아도 됩니다.
+
+```
+rtl_in/my_dut.v  →  감시 프로그램  →  AI  →  UVM 환경 생성 + 시뮬레이션  →  rtl_out/my_dut/<시각>/
+```
+
+1. [Claude Code](https://code.claude.com/docs)를 설치하고 `claude auth login`으로 한 번 로그인합니다.
+2. `start_watch.bat`(또는 `python watch_rtl.py`)을 실행하고 창을 켜 둡니다.
+3. `rtl_in/`에 RTL을 넣습니다. 파일 하나면 그대로, 여러 개면 폴더째 넣습니다.
+4. 동작을 적은 스펙을 `.md`나 `.txt`로 함께 넣으면 더 정확합니다(RTL과 같은 이름, 또는 폴더 안). 추천합니다.
+5. `rtl_out/<이름>/<시각>/`에서 `REPORT.md`(버그 의심, 원인, 수정 제안)와 `report.html`(수치)을 봅니다.
+
+알아둘 점:
+
+- AI는 RTL을 고치지 않습니다. 버그가 의심되면 보고하고 결과를 FAIL로 남깁니다.
+- 스펙이 없으면 RTL 주석과 코드에서 기대 동작을 정합니다. 코드만 보고 추정한 항목은 보고서에 따로 표시되니 직접 확인해야 합니다.
+  PASS는 확인한 범위에서 문제가 없었다는 뜻입니다.
+- 설계마다 Claude 사용량이 들고, 몇 분에서 한 시간까지 걸릴 수 있습니다. 감시만 할 때는 사용량이 들지 않습니다.
+- `rtl_in/`, `rtl_out/`, `projects/`, `out/`은 `.gitignore`에 있어 RTL이 커밋되지 않습니다. 다만 분석을 위해 RTL 내용이
+  Claude로 전송되므로, 보안 규정을 먼저 확인하세요.
+- Claude Code 안에서 `/verify-rtl <RTL 경로>`로 직접 실행할 수도 있습니다.
+
 ### 구성
 
 ```
+├─ watch_rtl.py          AI를 부르는 폴더 감시 프로그램 (start_watch.bat으로 실행)
+├─ .claude/skills/       AI가 따르는 검증 지침 (/verify-rtl)
 ├─ run_regression.py     CLI
 ├─ nightly.bat           Windows 야간 실행 예시 (날짜를 seed로 사용)
 └─ regress/
@@ -161,7 +217,7 @@ python run_regression.py projects/my_dut/project.yaml --tests smoke --seed 7    
 - 결과는 `out/<project>/<시각>/report.html`에 저장되고, job마다 로그가 남습니다.
 - 종료 코드는 PASS 0, FAIL 1, 설정 오류 2, 컴파일 실패 3입니다. CI나 작업 스케줄러에 연결할 수 있습니다.
 
-### 프로젝트 연결하기
+### 직접 만든 테스트벤치 연결하기
 
 `projects/<이름>/`에 아래 세 가지를 준비합니다. 경로는 `project.yaml` 기준 상대경로나 절대경로를 씁니다.
 

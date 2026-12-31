@@ -8,3 +8,8 @@ xsim.dir/
 .Xil/
 
 *.local.*
+
+# RTL and everything generated from it stay private
+rtl_in/
+rtl_out/
+projects/
