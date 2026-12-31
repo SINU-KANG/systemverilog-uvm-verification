@@ -1,0 +1,10 @@
+out/
+__pycache__/
+*.pyc
+*.jou
+*.log
+*.pb
+xsim.dir/
+.Xil/
+
+*.local.*
